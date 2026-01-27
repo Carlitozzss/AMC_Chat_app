@@ -4,7 +4,7 @@ import '../models/chat_message.dart';
 
 
 class GeminiService {
-  static const String apiKey = 'AIzaSyAeQDrodbZUTiP6dSFW3EnFljACie55kNc';  // ← Replace with your actual API key!
+  static const String apiKey = '';  // ← Replace with your actual API key!
   static const String apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
   // 🔥 SYSTEM PROMPT - FLUTTER ONLY
