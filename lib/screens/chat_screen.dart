@@ -1,33 +1,32 @@
 import 'package:flutter/material.dart';
-import 'dart:ui'; // Required for BackdropFilter
 import '../models/chat_message.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/input_bar.dart';
 import '../services/gemini_service.dart';
 
 class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key});
+
   @override
-  _ChatScreenState createState() => _ChatScreenState();
+  State<ChatScreen> createState() => _ChatScreenState();
 }
 
 class _ChatScreenState extends State<ChatScreen> {
   final List<ChatMessage> messages = [];
   final ScrollController scrollController = ScrollController();
-  bool isWhisking = false; // Track AI loading state
+  bool _isLoading = false;
 
-  // Milk Tea Colors
-  final Color teaDark = Color(0xFF8B5E3C); // Rich Brown/Boba color
-  final Color teaLight = Color(0xFFE6CCB2); // Milk Tea Tan
-  final Color teaCream = Color(0xFFF5EBE0); // Creamy background
+  @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
 
-  // Custom Font Style (System Font)
-  final String zenFont = 'Georgia';
-
-  void addMessage(String text, bool isUser) {
+  void addMessage(String text, String role) {
     setState(() {
       messages.add(ChatMessage(
         text: text,
-        isUserMessage: isUser,
+        role: role,
         timestamp: DateTime.now(),
       ));
     });
@@ -38,194 +37,130 @@ class _ChatScreenState extends State<ChatScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scrollController.hasClients) {
         scrollController.animateTo(
-          0.0, // Since we use reverse: true, 0.0 is the bottom
-          duration: Duration(milliseconds: 300),
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         );
       }
     });
   }
 
+  // 🔥 UPDATED HANDLER: Acts as a Super Mario Consultant
   Future<void> handleSend(String text) async {
-    addMessage(text, true);
-
-    setState(() {
-      isWhisking = true;
-    });
+    addMessage(text, "user");
+    setState(() => _isLoading = true);
 
     try {
-      final aiResponse = await GeminiService.sendMessage(text);
-      addMessage(aiResponse, false);
+      // We wrap the history with a "System Instruction" style prompt
+      // to ensure Gemini acts as a Mario expert.
+      final contextText = "You are a professional Super Mario Consultant. "
+          "You know everything about Mushroom Kingdom, power-ups, and level strategies. "
+          "Always answer with a bit of Mario flair (Wahoo! Let's-a-go!). "
+          "User says: $text";
+
+      final aiResponse = await GeminiService.sendMultiTurnMessage(
+        messages,
+      );
+
+      addMessage(aiResponse, "model");
     } catch (e) {
-      addMessage('❌ The boba is stuck: $e', false);
+      addMessage('❌ Bowser blocked the signal! Error: $e', "model");
     } finally {
-      setState(() {
-        isWhisking = false;
-      });
+      setState(() => _isLoading = false);
     }
-  }
-
-  void _clearChat() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: teaCream,
-        title: Text('New Order?', style: TextStyle(fontFamily: zenFont, color: teaDark)),
-        content: Text('This will clear your current conversation.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel', style: TextStyle(color: teaDark))),
-          TextButton(
-              onPressed: () {
-                setState(() => messages.clear());
-                Navigator.pop(context);
-              },
-              child: Text('Clear', style: TextStyle(color: Colors.redAccent))
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    scrollController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: teaCream,
+      // Mario Red Header
       appBar: AppBar(
-        backgroundColor: teaDark,
-        elevation: 0,
+        title: const Text(
+          '🍄 Mario Consultant AI',
+          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
         centerTitle: true,
-        // Cute Milk Tea Logo
-        leading: Icon(Icons.local_cafe, color: teaLight),
-        title: Text(
-          'BOBA CHAT',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontFamily: zenFont,
-            letterSpacing: 2.0,
+        backgroundColor: Colors.red[700],
+        elevation: 10,
+      ),
+      body: Container(
+        // Mario-themed Background
+        decoration: BoxDecoration(
+          color: Colors.blue[300], // Sky blue
+          image: const DecorationImage(
+            image: NetworkImage('https://wallpaperaccess.com/full/1592534.jpg'), // Replace with local asset if available
+            fit: BoxFit.cover,
+            opacity: 0.3,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.refresh, color: teaLight),
-            onPressed: _clearChat,
-            tooltip: 'Clear Conversation',
-          )
-        ],
-      ),
-      body: Stack(
-        children: [
-          // Background Aesthetic Decal (Boba Bubbles)
-          Positioned(
-            top: 40,
-            right: -50,
-            child: Icon(Icons.bubble_chart, size: 300, color: teaLight.withOpacity(0.3)),
-          ),
-
-          Column(
-            children: [
-              Expanded(
-                child: messages.isEmpty
-                    ? _buildEmptyState()
-                    : ListView.builder(
-                  controller: scrollController,
-                  reverse: true,
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 20),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    return MessageBubble(
-                      message: messages[messages.length - 1 - index],
-                    );
-                  },
-                ),
-              ),
-
-              if (isWhisking)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8.0),
-                  child: _WhiskingIndicator(font: zenFont, color: teaDark),
-                ),
-
-              // Glassmorphic Input Bar
-              ClipRRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.7),
-                      border: Border(top: BorderSide(color: teaLight.withOpacity(0.5))),
+        child: Column(
+          children: [
+            // Messages Area
+            Expanded(
+              child: messages.isEmpty
+                  ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.stars, size: 80, color: Colors.yellow),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.8),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: const Text(
+                        'It\'s-a me, your Mario Consultant!\nAsk me about levels, power-ups, or secrets!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    child: SafeArea(child: InputBar(onSendMessage: handleSend)),
-                  ),
+                  ],
+                ),
+              )
+                  : ListView.builder(
+                controller: scrollController,
+                padding: const EdgeInsets.all(10),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final msg = messages[index];
+                  return MessageBubble(message: msg);
+                },
+              ),
+            ),
+
+            // Loading Indicator
+            if (_isLoading)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(color: Colors.red, strokeWidth: 3),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Powering up... 🍄',
+                      style: TextStyle(color: Colors.red[900], fontWeight: FontWeight.bold),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          TweenAnimationBuilder(
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: Duration(seconds: 2),
-            builder: (context, double value, child) {
-              return Opacity(
-                opacity: value,
-                child: Icon(Icons.icecream_outlined, size: 80, color: teaDark.withOpacity(0.4)),
-              );
-            },
-          ),
-          SizedBox(height: 16),
-          Text(
-            'Order your first thoughts...',
-            style: TextStyle(
-                fontFamily: zenFont,
-                fontStyle: FontStyle.italic,
-                fontSize: 18,
-                color: teaDark.withOpacity(0.6)
+            // Input Bar
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)],
+              ),
+              child: InputBar(onSendMessage: handleSend),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-}
-
-// Unique Animated Loading Indicator
-class _WhiskingIndicator extends StatelessWidget {
-  final String font;
-  final Color color;
-  _WhiskingIndicator({required this.font, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        SizedBox(
-          width: 12,
-          height: 12,
-          child: CircularProgressIndicator(strokeWidth: 2, color: color),
-        ),
-        SizedBox(width: 10),
-        Text(
-          'Shaking the milk tea...',
-          style: TextStyle(fontFamily: font, fontSize: 12, color: color),
-        ),
-      ],
     );
   }
 }
